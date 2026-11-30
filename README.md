@@ -105,7 +105,8 @@ python3 scripts/sasu.py report --who 민지 --days 7
 1. `python3 scripts/bump_version.py 0.5.1` — `plugin.json`·`marketplace.json`·`desktop/package.json`·`package-lock.json` 번호를 한 번에 바꾼다
 2. `CHANGELOG.md` 맨 위에 그 버전에서 바뀐 점을 적는다
 3. `release: 0.5.1` PR을 올리고 머지한다
-4. `git tag v0.5.1 && git push origin v0.5.1`, `gh release create v0.5.1 --notes "<CHANGELOG 그 버전 내용>"`
+4. 머지된 main 으로 옮긴 뒤 태그와 릴리스를 만든다 (안 옮기면 머지 전 브랜치에 태그가 붙는다):
+   `git checkout main && git pull`, `git tag v0.5.1 && git push origin v0.5.1`, `gh release create v0.5.1 --notes "<CHANGELOG 그 버전 내용>"`
 
 플러그인은 번호가 올라야 `claude plugin update`가 새 것을 받습니다. 번호를 안 올리면 고친 것이 사용자에게 가지 않습니다.
 
