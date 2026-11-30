@@ -1,6 +1,7 @@
 """플러그인 구조 테스트: 스킬·에이전트·스크립트가 서로 어긋나지 않는지."""
 import json
 import re
+import sys
 import unittest
 from pathlib import Path
 
@@ -141,6 +142,101 @@ class TestTone(unittest.TestCase):
             text = (ROOT / "skills" / skill / "SKILL.md").read_text(encoding="utf-8")
             for n in needles:
                 self.assertIn(n, text, f"{skill}: {n}")
+
+
+class TestVersion(unittest.TestCase):
+    """플러그인과 앱이 한 번호를 쓰고, 그 번호의 바뀐 점이 CHANGELOG 에 있다."""
+
+    def setUp(self):
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import bump_version
+        self.versions = bump_version.read_versions()
+
+    def test_all_files_same_version(self):
+        self.assertEqual(len(set(self.versions.values())), 1, self.versions)
+
+    def test_semver(self):
+        self.assertRegex(self.versions["plugin"], r"^\d+\.\d+\.\d+$")
+
+    def test_bump_writes_nothing_when_one_file_fails(self):
+        import shutil
+        import tempfile
+        import bump_version
+        tmp = Path(tempfile.mkdtemp())
+        try:
+            fake = {}
+            for key, path in bump_version.files().items():
+                fake[key] = tmp / f"{key}.json"
+                shutil.copy(path, fake[key])
+            fake["package"].write_text('{"version": 1}', encoding="utf-8")  # 세 번째 파일의 version 을 바꿀 수 없다
+            before = {k: p.read_text(encoding="utf-8") for k, p in fake.items()}
+            orig = bump_version.files
+            bump_version.files = lambda: fake
+            try:
+                with self.assertRaises(SystemExit):
+                    bump_version.bump("9.9.9")
+            finally:
+                bump_version.files = orig
+            self.assertEqual({k: p.read_text(encoding="utf-8") for k, p in fake.items()}, before)
+        finally:
+            shutil.rmtree(tmp)
+
+    def test_bump_writes_nothing_when_result_mismatches(self):
+        """바꾸기는 되지만 결과 번호가 엇갈리는 경우(lock 의 우리 번호가 세 번째 version 자리에 있음)도 쓰기 전에 멈춘다."""
+        import shutil
+        import tempfile
+        import bump_version
+        tmp = Path(tempfile.mkdtemp())
+        try:
+            fake = {}
+            for key, path in bump_version.files().items():
+                fake[key] = tmp / f"{key}.json"
+                shutil.copy(path, fake[key])
+            fake["lock"].write_text(
+                '{"name": "x", "lockfileVersion": 3, "requires": true,'
+                ' "a": {"version": "0"}, "b": {"version": "0"}, "version": "0.5.0",'
+                ' "packages": {"": {"version": "0.5.0"}}}', encoding="utf-8")
+            before = {k: p.read_text(encoding="utf-8") for k, p in fake.items()}
+            orig = bump_version.files
+            bump_version.files = lambda: fake
+            try:
+                with self.assertRaises(SystemExit):
+                    bump_version.bump("9.9.9")
+            finally:
+                bump_version.files = orig
+            self.assertEqual({k: p.read_text(encoding="utf-8") for k, p in fake.items()}, before)
+        finally:
+            shutil.rmtree(tmp)
+
+    def test_bump_leaves_other_version_keys(self):
+        """package.json 에 다른 "version" 키가 있어도 맨 위 번호만 바꾼다."""
+        import shutil
+        import tempfile
+        import bump_version
+        tmp = Path(tempfile.mkdtemp())
+        try:
+            fake = {}
+            for key, path in bump_version.files().items():
+                fake[key] = tmp / f"{key}.json"
+                shutil.copy(path, fake[key])
+            pkg = json.loads(fake["package"].read_text(encoding="utf-8"))
+            pkg["build"] = {"electronVersion": "45.2.3", "extra": {"version": "1.0.0"}}
+            fake["package"].write_text(json.dumps(pkg, indent=2), encoding="utf-8")
+            orig = bump_version.files
+            bump_version.files = lambda: fake
+            try:
+                bump_version.bump("9.9.9")
+            finally:
+                bump_version.files = orig
+            after = json.loads(fake["package"].read_text(encoding="utf-8"))
+            self.assertEqual(after["version"], "9.9.9")
+            self.assertEqual(after["build"]["extra"]["version"], "1.0.0")
+        finally:
+            shutil.rmtree(tmp)
+
+    def test_changelog_has_current_version(self):
+        text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+        self.assertIn(f"\n## {self.versions['plugin']}\n", text)
 
 
 if __name__ == "__main__":

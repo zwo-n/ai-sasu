@@ -522,3 +522,29 @@ test('이름 답: 입력하면 그 이름, 건너뛰면 GitHub 계정명, 그것
   assert.match(nameReply('zwo-n', false), /^알겠습니다\. GitHub 계정 이름대로 zwo-n님이라고 부르겠습니다\. .*부를 이름 바꾸기…/);
   assert.match(nameReply('', false), /^알겠습니다\. 이름 없이 말씀드리겠습니다\./);
 });
+
+// ---------- 버전 ----------
+const { parseVersion, updateKind, updateText, UPDATE_GUIDE } = require('../lib/version');
+
+test('버전 읽기: v 붙어도 되고, 세 자리가 아니면 null', () => {
+  assert.deepEqual(parseVersion('v0.5.1'), [0, 5, 1]);
+  assert.deepEqual(parseVersion('10.0.12'), [10, 0, 12]);
+  for (const bad of ['0.5', 'v1.2.3-beta', '', null, 'latest']) assert.equal(parseVersion(bad), null);
+});
+
+test('새 버전 종류: 어느 자리가 올랐는지, 같거나 낮으면 null', () => {
+  assert.equal(updateKind('0.5.0', 'v0.5.1'), 'patch');
+  assert.equal(updateKind('0.5.3', 'v0.6.0'), 'minor');
+  assert.equal(updateKind('0.9.9', 'v1.0.0'), 'major');
+  assert.equal(updateKind('0.5.0', 'v0.5.0'), null);
+  assert.equal(updateKind('0.6.0', 'v0.5.9'), null);
+  assert.equal(updateKind('0.10.0', 'v0.9.0'), null); // 글자 비교가 아니라 숫자 비교
+  assert.equal(updateKind('0.5.0', 'nightly'), null);
+  assert.equal(updateKind('0.5.0', null), null);
+});
+
+test('새 버전 말풍선: 다나까, 종류별 설명, 메뉴 안내', () => {
+  assert.equal(updateText('v0.5.1', 'patch'), '새 버전 v0.5.1이 나왔습니다. 버그 수정입니다.\n메뉴 막대의 사수 → 업데이트 방법 보기…를 누르십시오.');
+  assert.match(updateText('1.0.0', 'major'), /^새 버전 v1\.0\.0이 나왔습니다\. 설치나 설정을 바꿔야/);
+  assert.match(UPDATE_GUIDE, /^https:\/\/github\.com\/zwo-n\/ai-sasu\/blob\/main\/desktop\/README\.md#%EC%97%85/);
+});
