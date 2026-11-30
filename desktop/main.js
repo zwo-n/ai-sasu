@@ -440,22 +440,21 @@ function loadGhLogin() {
 const DAY_MS = 24 * 60 * 60 * 1000;
 function checkUpdate() {
   execFile(config.ghPath || 'gh', ['api', `repos/${REPO}/releases/latest`, '--jq', '.tag_name'], { env, timeout: 15000 }, (err, stdout, stderr) => {
-    // 오프라인·릴리스 없음 등은 말풍선 없이 넘기되, gh 로그인이 풀려 계속 실패하는 걸 알 수 있게 메뉴에 한 줄 남긴다
-    if (err && /HTTP 404|Not Found/.test(String(stderr))) { delete state.updateError; return; } // 아직 릴리스가 없음
-    if (err) {
+    if (!err) {
+      delete state.updateError;
+      const tag = stdout.trim();
+      const kind = updateKind(app.getVersion(), tag);
+      state.latest = kind ? tag : null;
+      if (kind && state.updateNotified !== tag) {
+        state.updateNotified = tag;
+        bubble(updateText(tag, kind));
+      }
+    } else if (/HTTP 404|Not Found/.test(String(stderr))) {
+      delete state.updateError; // 아직 릴리스가 없음. 실패가 아니다
+    } else {
+      // 오프라인·gh 로그인 풀림 등은 말풍선 없이, 계속 실패하는 걸 알 수 있게 메뉴에 한 줄 남긴다
       state.updateError = String(stderr || err.message).trim().split('\n')[0].slice(0, 60) || '확인 실패';
       console.warn('[사수] 새 버전 확인 실패:', state.updateError);
-      saveState();
-      buildTray();
-      return;
-    }
-    delete state.updateError;
-    const tag = stdout.trim();
-    const kind = updateKind(app.getVersion(), tag);
-    state.latest = kind ? tag : null;
-    if (kind && state.updateNotified !== tag) {
-      state.updateNotified = tag;
-      bubble(updateText(tag, kind));
     }
     saveState();
     buildTray();
