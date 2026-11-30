@@ -14,6 +14,7 @@ const { greeting, callName, nameReply, needsName } = require('./lib/greeting');
 const { LABEL, launchAgentPlist } = require('./lib/autostart');
 const { addNotice, unreadCount, groupByDay, closedPRs, closedText, seedFromReviews } = require('./lib/notices');
 const { Usage } = require('./lib/usage');
+const { REPO, UPDATE_GUIDE, updateKind, updateText } = require('./lib/version');
 const { runClaude, findSasuScript } = require('./lib/claude');
 const { renderMarkdown } = require('./lib/markdown');
 
@@ -435,6 +436,23 @@ function loadGhLogin() {
   });
 }
 
+// 새 버전 확인: 하루 한 번 GitHub 최신 릴리스 태그만 본다 (gh 만 씀, AI 아님). 같은 버전은 한 번만 알린다.
+const DAY_MS = 24 * 60 * 60 * 1000;
+function checkUpdate() {
+  execFile(config.ghPath || 'gh', ['api', `repos/${REPO}/releases/latest`, '--jq', '.tag_name'], { env, timeout: 15000 }, (err, stdout) => {
+    if (err) return; // 오프라인·릴리스 없음 등은 조용히 넘긴다
+    const tag = stdout.trim();
+    const kind = updateKind(app.getVersion(), tag);
+    state.latest = kind ? tag : null;
+    if (kind && state.updateNotified !== tag) {
+      state.updateNotified = tag;
+      bubble(updateText(tag, kind));
+    }
+    saveState();
+    buildTray();
+  });
+}
+
 handle('app:info', () => ({
   greeting: greeting({ me: myName(), hasRepos: config.repos.length > 0, askName: needsName(config) }),
   askName: needsName(config),
@@ -575,7 +593,11 @@ function prItems(repo) {
 function buildTray() {
   if (!tray) return;
   const errors = state.errors || {};
+  const newer = updateKind(app.getVersion(), state.latest); // 업데이트하고 다시 켰으면 예전 안내는 지운다
   const menu = Menu.buildFromTemplate([
+    { label: `사수 v${app.getVersion()}`, enabled: false },
+    { label: newer ? `새 버전 ${state.latest} — 업데이트 방법 보기…` : '업데이트 방법 보기…', click: () => shell.openExternal(UPDATE_GUIDE) },
+    { type: 'separator' },
     { label: `오늘 남은 AI 호출 ${usage.left(today())} / ${config.dailyLimit}`, enabled: false },
     { type: 'separator' },
     { label: '지켜보는 저장소', submenu: config.repos.length ? config.repos.map(r => ({
@@ -638,6 +660,8 @@ app.whenReady().then(() => {
   pollTimer = setInterval(poll, config.pollSeconds * 1000);
   setTimeout(poll, 3000);
   loadGhLogin();
+  setTimeout(checkUpdate, 10000);
+  setInterval(checkUpdate, DAY_MS);
 
   // 미리보기: SASU_DEMO=1 npm start → 표정 다섯 가지와 말풍선을 차례로 보여 준다 (AI 안 씀)
   if (process.env.SASU_DEMO) {
