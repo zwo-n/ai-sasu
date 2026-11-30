@@ -1,6 +1,7 @@
 """플러그인 구조 테스트: 스킬·에이전트·스크립트가 서로 어긋나지 않는지."""
 import json
 import re
+import sys
 import unittest
 from pathlib import Path
 
@@ -141,6 +142,25 @@ class TestTone(unittest.TestCase):
             text = (ROOT / "skills" / skill / "SKILL.md").read_text(encoding="utf-8")
             for n in needles:
                 self.assertIn(n, text, f"{skill}: {n}")
+
+
+class TestVersion(unittest.TestCase):
+    """플러그인과 앱이 한 번호를 쓰고, 그 번호의 바뀐 점이 CHANGELOG 에 있다."""
+
+    def setUp(self):
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import bump_version
+        self.versions = bump_version.read_versions()
+
+    def test_all_files_same_version(self):
+        self.assertEqual(len(set(self.versions.values())), 1, self.versions)
+
+    def test_semver(self):
+        self.assertRegex(self.versions["plugin"], r"^\d+\.\d+\.\d+$")
+
+    def test_changelog_has_current_version(self):
+        text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+        self.assertIn(f"\n## {self.versions['plugin']}\n", text)
 
 
 if __name__ == "__main__":

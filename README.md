@@ -88,6 +88,27 @@ python3 scripts/sasu.py report --who 민지 --days 7
 1. 이유 먼저 2. 정답은 마지막에 3. 근거 없이 말하지 않기 4. 우선순위대로 적게 5. 한 번에 개념 하나
 6. 질문은 짧게 7. 위험은 즉시 멈추기 8. 팀 관례 우선 9. 기록하기
 
+## 버전
+
+플러그인과 데스크톱 앱을 한 번호로 묶어 주.부.수(MAJOR.MINOR.PATCH)로 셉니다. 바뀐 점은 [CHANGELOG.md](CHANGELOG.md)에 있습니다.
+
+| 자리 | 올리는 때 |
+| --- | --- |
+| 수 (0.5.**1**) | 버그만 고침. 쓰는 법은 그대로 |
+| 부 (0.**6**.0) | 기능이 늘어남. 예전 것도 그대로 됨 |
+| 주 (**1**.0.0) | 사용자가 설치나 설정을 바꿔야 함 |
+
+앞자리가 0인 동안은 다듬는 중입니다. 터미널 없이 설치하는 앱 파일이 생기면 1.0.0으로 올립니다.
+
+**릴리스 하는 법** (기능·수정 PR 몇 개를 머지한 뒤):
+
+1. `python3 scripts/bump_version.py 0.5.1` — `plugin.json`·`marketplace.json`·`desktop/package.json`·`package-lock.json` 번호를 한 번에 바꾼다
+2. `CHANGELOG.md` 맨 위에 그 버전에서 바뀐 점을 적는다
+3. `release: 0.5.1` PR을 올리고 머지한다
+4. `git tag v0.5.1 && git push origin v0.5.1`, `gh release create v0.5.1 --notes "<CHANGELOG 그 버전 내용>"`
+
+플러그인은 번호가 올라야 `claude plugin update`가 새 것을 받습니다. 번호를 안 올리면 고친 것이 사용자에게 가지 않습니다.
+
 ## 개발
 
 ```bash
