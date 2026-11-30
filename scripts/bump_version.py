@@ -38,13 +38,17 @@ def bump(new):
     if not SEMVER.match(new):
         raise SystemExit(f"버전은 0.5.1 처럼 숫자 세 자리여야 합니다: {new!r}")
     old = read_versions()
+    # 전부 바꿔 보고 문제가 없을 때만 한꺼번에 쓴다. 중간에 실패해도 일부 파일만 바뀌지 않게.
+    out = {}
     for path in files().values():
         text = path.read_text(encoding="utf-8")
         # 이 파일들의 "version" 은 모두 우리 번호다 (lock 은 맨 위와 packages[""] 의 첫 version 만)
         limit = 2 if path.name == "package-lock.json" else 0
         text, n = re.subn(r'("version":\s*")[^"]+(")', rf"\g<1>{new}\g<2>", text, count=limit)
         if n == 0:
-            raise SystemExit(f"{path}: version 을 찾지 못했습니다")
+            raise SystemExit(f"{path}: version 을 찾지 못했습니다. 아무 파일도 바꾸지 않았습니다")
+        out[path] = text
+    for path, text in out.items():
         path.write_text(text, encoding="utf-8")
     after = read_versions()
     if set(after.values()) != {new}:

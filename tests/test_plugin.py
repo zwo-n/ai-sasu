@@ -158,6 +158,29 @@ class TestVersion(unittest.TestCase):
     def test_semver(self):
         self.assertRegex(self.versions["plugin"], r"^\d+\.\d+\.\d+$")
 
+    def test_bump_writes_nothing_when_one_file_fails(self):
+        import shutil
+        import tempfile
+        import bump_version
+        tmp = Path(tempfile.mkdtemp())
+        try:
+            fake = {}
+            for key, path in bump_version.files().items():
+                fake[key] = tmp / f"{key}.json"
+                shutil.copy(path, fake[key])
+            fake["package"].write_text('{"version": 1}', encoding="utf-8")  # 세 번째 파일의 version 을 바꿀 수 없다
+            before = {k: p.read_text(encoding="utf-8") for k, p in fake.items()}
+            orig = bump_version.files
+            bump_version.files = lambda: fake
+            try:
+                with self.assertRaises(SystemExit):
+                    bump_version.bump("9.9.9")
+            finally:
+                bump_version.files = orig
+            self.assertEqual({k: p.read_text(encoding="utf-8") for k, p in fake.items()}, before)
+        finally:
+            shutil.rmtree(tmp)
+
     def test_changelog_has_current_version(self):
         text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
         self.assertIn(f"\n## {self.versions['plugin']}\n", text)
