@@ -22,9 +22,12 @@ def files():
     }
 
 
-def read_versions():
-    """파일마다 지금 적힌 번호. lock 은 맨 위와 packages[""] 두 곳."""
-    f = {k: json.loads(p.read_text(encoding="utf-8")) for k, p in files().items()}
+def read_versions(texts=None):
+    """파일마다 적힌 번호. lock 은 맨 위와 packages[""] 두 곳.
+    texts({키: 내용}) 를 주면 디스크 대신 그 내용을 읽는다 (쓰기 전 검사용)."""
+    paths = files()
+    texts = texts or {k: p.read_text(encoding="utf-8") for k, p in paths.items()}
+    f = {k: json.loads(t) for k, t in texts.items()}
     return {
         "plugin": f["plugin"]["version"],
         "marketplace": f["marketplace"]["plugins"][0]["version"],
@@ -38,21 +41,25 @@ def bump(new):
     if not SEMVER.match(new):
         raise SystemExit(f"버전은 0.5.1 처럼 숫자 세 자리여야 합니다: {new!r}")
     old = read_versions()
-    # 전부 바꿔 보고 문제가 없을 때만 한꺼번에 쓴다. 중간에 실패해도 일부 파일만 바뀌지 않게.
+    # 전부 바꿔 보고 → 메모리에서 검사하고 → 그때만 한꺼번에 쓴다. 실패하면 디스크는 그대로.
+    paths = files()
     out = {}
-    for path in files().values():
+    for key, path in paths.items():
         text = path.read_text(encoding="utf-8")
         # 이 파일들의 "version" 은 모두 우리 번호다 (lock 은 맨 위와 packages[""] 의 첫 version 만)
-        limit = 2 if path.name == "package-lock.json" else 0
+        limit = 2 if key == "lock" else 0
         text, n = re.subn(r'("version":\s*")[^"]+(")', rf"\g<1>{new}\g<2>", text, count=limit)
         if n == 0:
             raise SystemExit(f"{path}: version 을 찾지 못했습니다. 아무 파일도 바꾸지 않았습니다")
-        out[path] = text
-    for path, text in out.items():
-        path.write_text(text, encoding="utf-8")
-    after = read_versions()
+        out[key] = text
+    try:
+        after = read_versions(out)  # lock 의 앞 두 곳만 바꾼다는 가정도 여기서 같이 확인된다
+    except (ValueError, KeyError) as e:
+        raise SystemExit(f"바꾼 내용을 읽지 못했습니다({e}). 아무 파일도 바꾸지 않았습니다")
     if set(after.values()) != {new}:
-        raise SystemExit(f"번호가 엇갈렸습니다: {after}")
+        raise SystemExit(f"번호가 엇갈립니다: {after}. 아무 파일도 바꾸지 않았습니다")
+    for key, text in out.items():
+        paths[key].write_text(text, encoding="utf-8")
     print(f"{sorted(set(old.values()))} → {new}")
 
 
