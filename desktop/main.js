@@ -439,8 +439,17 @@ function loadGhLogin() {
 // 새 버전 확인: 하루 한 번 GitHub 최신 릴리스 태그만 본다 (gh 만 씀, AI 아님). 같은 버전은 한 번만 알린다.
 const DAY_MS = 24 * 60 * 60 * 1000;
 function checkUpdate() {
-  execFile(config.ghPath || 'gh', ['api', `repos/${REPO}/releases/latest`, '--jq', '.tag_name'], { env, timeout: 15000 }, (err, stdout) => {
-    if (err) return; // 오프라인·릴리스 없음 등은 조용히 넘긴다
+  execFile(config.ghPath || 'gh', ['api', `repos/${REPO}/releases/latest`, '--jq', '.tag_name'], { env, timeout: 15000 }, (err, stdout, stderr) => {
+    // 오프라인·릴리스 없음 등은 말풍선 없이 넘기되, gh 로그인이 풀려 계속 실패하는 걸 알 수 있게 메뉴에 한 줄 남긴다
+    if (err && /HTTP 404|Not Found/.test(String(stderr))) { delete state.updateError; return; } // 아직 릴리스가 없음
+    if (err) {
+      state.updateError = String(stderr || err.message).trim().split('\n')[0].slice(0, 60) || '확인 실패';
+      console.warn('[사수] 새 버전 확인 실패:', state.updateError);
+      saveState();
+      buildTray();
+      return;
+    }
+    delete state.updateError;
     const tag = stdout.trim();
     const kind = updateKind(app.getVersion(), tag);
     state.latest = kind ? tag : null;
@@ -597,6 +606,7 @@ function buildTray() {
   const menu = Menu.buildFromTemplate([
     { label: `사수 v${app.getVersion()}`, enabled: false },
     { label: newer ? `새 버전 ${state.latest} — 업데이트 방법 보기…` : '업데이트 방법 보기…', click: () => shell.openExternal(UPDATE_GUIDE) },
+    ...(state.updateError ? [{ label: `⚠ 새 버전 확인 실패: ${state.updateError}`, enabled: false }] : []),
     { type: 'separator' },
     { label: `오늘 남은 AI 호출 ${usage.left(today())} / ${config.dailyLimit}`, enabled: false },
     { type: 'separator' },
