@@ -208,6 +208,32 @@ class TestVersion(unittest.TestCase):
         finally:
             shutil.rmtree(tmp)
 
+    def test_bump_leaves_other_version_keys(self):
+        """package.json 에 다른 "version" 키가 있어도 맨 위 번호만 바꾼다."""
+        import shutil
+        import tempfile
+        import bump_version
+        tmp = Path(tempfile.mkdtemp())
+        try:
+            fake = {}
+            for key, path in bump_version.files().items():
+                fake[key] = tmp / f"{key}.json"
+                shutil.copy(path, fake[key])
+            pkg = json.loads(fake["package"].read_text(encoding="utf-8"))
+            pkg["build"] = {"electronVersion": "45.2.3", "extra": {"version": "1.0.0"}}
+            fake["package"].write_text(json.dumps(pkg, indent=2), encoding="utf-8")
+            orig = bump_version.files
+            bump_version.files = lambda: fake
+            try:
+                bump_version.bump("9.9.9")
+            finally:
+                bump_version.files = orig
+            after = json.loads(fake["package"].read_text(encoding="utf-8"))
+            self.assertEqual(after["version"], "9.9.9")
+            self.assertEqual(after["build"]["extra"]["version"], "1.0.0")
+        finally:
+            shutil.rmtree(tmp)
+
     def test_changelog_has_current_version(self):
         text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
         self.assertIn(f"\n## {self.versions['plugin']}\n", text)

@@ -46,8 +46,9 @@ def bump(new):
     out = {}
     for key, path in paths.items():
         text = path.read_text(encoding="utf-8")
-        # 이 파일들의 "version" 은 모두 우리 번호다 (lock 은 맨 위와 packages[""] 의 첫 version 만)
-        limit = 2 if key == "lock" else 0
+        # 바꿀 곳을 정확히 센다: 각 파일 첫 version 하나, lock 은 맨 위와 packages[""] 두 곳.
+        # 다른 설정에 "version" 키가 생겨도 건드리지 않는다.
+        limit = 2 if key == "lock" else 1
         text, n = re.subn(r'("version":\s*")[^"]+(")', rf"\g<1>{new}\g<2>", text, count=limit)
         if n == 0:
             raise SystemExit(f"{path}: version 을 찾지 못했습니다. 아무 파일도 바꾸지 않았습니다")
