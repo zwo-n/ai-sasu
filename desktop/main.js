@@ -15,6 +15,7 @@ const { LABEL, launchAgentPlist } = require('./lib/autostart');
 const { addNotice, unreadCount, groupByDay, closedPRs, closedText, seedFromReviews } = require('./lib/notices');
 const { Usage } = require('./lib/usage');
 const { REPO, UPDATE_GUIDE, updateKind, updateText } = require('./lib/version');
+const { centerOffset, sideFor, placeX } = require('./lib/layout');
 const { runClaude, findSasuScript } = require('./lib/claude');
 const { renderMarkdown } = require('./lib/markdown');
 
@@ -115,14 +116,32 @@ function createWindow() {
   win.setAlwaysOnTop(true, 'floating');
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   win.setIgnoreMouseEvents(true, { forward: true }); // 캐릭터 밖은 클릭이 뒤로 통과
+  if (state.position) { placeSide(); const [x, y] = win.getPosition(); state.position = { x, y }; saveState(); } // 지난번 자리가 화면 왼쪽이면 처음부터 오른쪽으로 연다
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   win.once('ready-to-show', () => win.showInactive());
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', e => e.preventDefault());
 }
 
+// 캐릭터를 화면 왼쪽 절반에 두면 말풍선·대화창이 캐릭터 오른쪽으로 열리게 바꾼다 (화면 밖으로 나가지 않게).
+// 캐릭터는 화면 그 자리에 그대로 있고 창만 옮긴다.
+const sideNow = () => (state.side === 'left' ? 'left' : 'right');
+function placeSide() {
+  const b = win.getBounds();
+  const from = sideNow();
+  const cx = b.x + centerOffset(from, b.width);
+  const area = screen.getDisplayNearestPoint({ x: Math.round(cx), y: b.y + b.height - 70 }).workArea;
+  const to = sideFor(cx, area);
+  const x = Math.round(placeX(b.x, b.width, from, to, area));
+  if (x !== b.x) win.setPosition(x, b.y);
+  state.side = to;
+  send('side', to);
+}
+
 function resetPosition() {
   delete state.position;
+  delete state.side;
+  send('side', 'right');
   saveState();
   const area = screen.getPrimaryDisplay().workArea;
   const [W, H] = win.getSize();
@@ -395,19 +414,21 @@ on('ui:drag', d => {
   win.setPosition(Math.round(x + dx), Math.round(y + dy));
 });
 on('ui:drag-end', () => {
+  placeSide();
   const [x, y] = win.getPosition();
   state.position = { x, y };
   saveState();
 });
 on('ui:focus', () => win.focus());
 
-// 대화창 크기: 오른쪽 아래(캐릭터 자리)는 그대로 두고 왼쪽·위로 늘리고 줄인다
-// 창이 지금 있는 모니터 기준으로 자르고, 늘려도 그 모니터 왼쪽·위 밖으로 나가지 않게 한다.
+// 대화창 크기: 캐릭터 자리(아래 모서리)는 그대로 두고 캐릭터 반대쪽·위로 늘리고 줄인다
+// 창이 지금 있는 모니터 기준으로 자르고, 늘려도 그 모니터 밖으로 나가지 않게 한다.
 function resizePanel(p) {
   const b = win.getBounds();
   const area = screen.getDisplayMatching(b).workArea;
   const { width, height } = windowSize(p, area);
-  win.setBounds({ x: Math.max(area.x, b.x + b.width - width), y: Math.max(area.y, b.y + b.height - height), width, height });
+  const x = sideNow() === 'left' ? Math.min(b.x, area.x + area.width - width) : Math.max(area.x, b.x + b.width - width);
+  win.setBounds({ x, y: Math.max(area.y, b.y + b.height - height), width, height });
 }
 on('ui:resize', p => resizePanel({ w: p?.w, h: p?.h }));
 on('ui:resize-end', () => {
@@ -467,6 +488,7 @@ handle('app:info', () => ({
   repos: config.repos.map(r => ({ path: r, name: repoName(r) })),
   left: usage.left(today()),
   dnd: Boolean(state.dnd),
+  side: sideNow(),
   character: characterImages(),
   reviews: state.reviews || [],
   unread: unreadCount(state.notices),
