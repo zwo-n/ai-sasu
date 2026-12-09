@@ -18,7 +18,7 @@ contextBridge.exposeInMainWorld('sasu', {
   resizeEnd: () => ipcRenderer.send('ui:resize-end'),
   resizeReset: () => ipcRenderer.send('ui:resize-reset'),
   on: (channel, fn) => {
-    const allowed = ['mood', 'bubble', 'open-review', 'open-notices', 'notices', 'ask-name', 'dnd', 'reload'];
+    const allowed = ['mood', 'bubble', 'open-review', 'open-notices', 'notices', 'ask-name', 'dnd', 'reload', 'side'];
     if (allowed.includes(channel)) ipcRenderer.on(channel, (_e, data) => fn(data));
   },
 });

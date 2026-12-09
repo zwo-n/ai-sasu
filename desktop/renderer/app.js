@@ -56,7 +56,10 @@ buddy.addEventListener('pointerup', () => {
   dragging = false;
 });
 
-// ---------- 대화창 크기: 왼쪽 위 손잡이를 끌면 왼쪽·위로 늘고 준다 ----------
+// ---------- 대화창 크기: 위 모서리 손잡이를 끌면 캐릭터 반대쪽·위로 늘고 준다 ----------
+// 캐릭터가 화면 왼쪽에 있으면 말풍선·대화창을 캐릭터 오른쪽으로 연다
+const setSide = side => document.body.classList.toggle('left', side === 'left');
+const isLeft = () => document.body.classList.contains('left');
 const grip = $('grip');
 let sizing = null;
 grip.addEventListener('pointerdown', e => {
@@ -66,7 +69,9 @@ grip.addEventListener('pointerdown', e => {
   e.preventDefault();
 });
 grip.addEventListener('pointermove', e => {
-  if (sizing) window.sasu.resize(sizing.w - (e.screenX - sizing.x), sizing.h - (e.screenY - sizing.y));
+  if (!sizing) return;
+  const dx = e.screenX - sizing.x; // 캐릭터가 왼쪽이면 손잡이가 오른쪽 위라 오른쪽으로 끌 때 넓어진다
+  window.sasu.resize(sizing.w + (isLeft() ? dx : -dx), sizing.h - (e.screenY - sizing.y));
 });
 grip.addEventListener('pointerup', () => {
   if (sizing) window.sasu.resizeEnd();
@@ -381,6 +386,7 @@ document.addEventListener('keydown', e => {
 // ---------- 시작 ----------
 async function load() {
   info = await window.sasu.info();
+  setSide(info.side);
   const picked = repoSel.value; // 다시 채워도 사용자가 고른 저장소는 유지
   repoSel.innerHTML = '';
   for (const r of info.repos) {
@@ -484,4 +490,5 @@ window.sasu.on('notices', n => {
 });
 window.sasu.on('dnd', on => setMood(on ? 'sleep' : 'idle'));
 window.sasu.on('reload', load);
+window.sasu.on('side', setSide);
 load();

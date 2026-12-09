@@ -548,3 +548,34 @@ test('새 버전 말풍선: 다나까, 종류별 설명, 메뉴 안내', () => {
   assert.match(updateText('1.0.0', 'major'), /^새 버전 v1\.0\.0이 나왔습니다\. 설치나 설정을 바꿔야/);
   assert.match(UPDATE_GUIDE, /^https:\/\/github\.com\/zwo-n\/ai-sasu\/blob\/main\/desktop\/README\.md#%EC%97%85/);
 });
+
+// ---------- 캐릭터 쪽 (화면 왼쪽에 두면 말풍선이 오른쪽으로) ----------
+const { centerOffset, sideFor, flipX, placeX } = require('../lib/layout');
+
+test('캐릭터 가운데가 모니터 왼쪽 절반이면 left, 아니면 right', () => {
+  const area = { x: 0, y: 25, width: 1440, height: 875 };
+  assert.equal(sideFor(60, area), 'left');
+  assert.equal(sideFor(1400, area), 'right');
+  // 두 번째 모니터(왼쪽에 붙은 것)도 그 모니터 기준
+  assert.equal(sideFor(-1800, { x: -1920, y: 0, width: 1920, height: 1080 }), 'left');
+  assert.equal(sideFor(-100, { x: -1920, y: 0, width: 1920, height: 1080 }), 'right');
+});
+
+test('쪽을 바꿔도 캐릭터는 화면 그 자리에 있다', () => {
+  const width = 380;
+  const x = -250; // 오른쪽 캐릭터를 화면 왼쪽 끝에 끌어다 놓아 창 왼쪽이 화면 밖
+  const nx = flipX(x, width, 'right', 'left');
+  assert.equal(nx + centerOffset('left', width), x + centerOffset('right', width));
+  assert.equal(flipX(nx, width, 'left', 'right'), x);
+  assert.equal(flipX(x, width, 'right', 'right'), x);
+});
+
+test('캐릭터를 화면 왼쪽 밖으로 조금 끌어다 놓아도 말풍선은 화면 안', () => {
+  const area = { x: 0, y: 25, width: 1440, height: 875 };
+  const width = 380;
+  const x = -300; // 캐릭터 가운데가 화면 왼쪽 끝 12px
+  const nx = placeX(x, width, 'right', 'left', area);
+  assert.equal(nx, -8); // 창 가장자리 빈칸만 밖, 말풍선(창 안 16px)부터는 화면 안
+  assert.equal(placeX(-8, width, 'left', 'left', area), -8);
+  assert.equal(placeX(1100, width, 'right', 'right', area), 1100); // 오른쪽은 그대로
+});
